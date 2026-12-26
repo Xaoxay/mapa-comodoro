@@ -8,7 +8,7 @@ import { ShopsProvider } from './context/ShopsContext';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
       // Ignore SW registration failures in restricted environments
     });
   });

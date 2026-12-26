@@ -8,6 +8,7 @@ import {
   DELIVERY_ZONES
 } from '../constants/comodoro';
 import { apiRequest } from '../services/api';
+import { BACKEND_MODE, uploadImageToSupabase } from '../services/supabase';
 
 export default function ShopFormModal({
   initialShop,
@@ -62,17 +63,22 @@ export default function ShopFormModal({
         if (file.size > 4 * 1024 * 1024) {
           throw new Error('Cada imagen debe pesar menos de 4 MB.');
         }
-        const dataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
-          reader.readAsDataURL(file);
-        });
-        const res = await apiRequest('/api/uploads', {
-          method: 'POST',
-          body: JSON.stringify({ dataUrl })
-        });
-        uploadedUrls.push(res.imageUrl);
+        if (BACKEND_MODE === 'supabase') {
+          const publicUrl = await uploadImageToSupabase(file);
+          uploadedUrls.push(publicUrl);
+        } else {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+            reader.readAsDataURL(file);
+          });
+          const res = await apiRequest('/api/uploads', {
+            method: 'POST',
+            body: JSON.stringify({ dataUrl })
+          });
+          uploadedUrls.push(res.imageUrl);
+        }
       }
 
       const nextGallery = [...form.gallery, ...uploadedUrls].slice(0, 5);

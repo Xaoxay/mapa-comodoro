@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command }) => ({
+  base: process.env.VITE_BASE_PATH || '/',
   ...(command === 'build' ? { root: fs.realpathSync(__dirname) } : {}),
   plugins: [react()],
   resolve: {

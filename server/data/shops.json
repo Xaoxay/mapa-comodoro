@@ -2146,6 +2146,21 @@
     "updatedAt": "2026-12-26T06:17:09.062Z"
   },
   {
+    "businessType": "local",
+    "hasDelivery": false,
+    "deliveryZone": "",
+    "acceptsMercadoPago": false,
+    "promoText": "",
+    "promoExpiresAt": null,
+    "statusNote": "",
+    "verified": false,
+    "gallery": [],
+    "stats": {
+      "views": 1,
+      "directions": 0,
+      "whatsapp": 0,
+      "shares": 0
+    },
     "id": "osm-node-5043734575",
     "ownerId": "osm",
     "ownerName": "OpenStreetMap Comodoro",
@@ -2160,10 +2175,12 @@
     "instagram": "",
     "schedule": "",
     "imageUrl": "",
-    "promoText": "",
     "isOpen": true,
     "createdAt": "2026-12-26T06:17:09.062Z",
-    "updatedAt": "2026-12-26T06:17:09.062Z"
+    "updatedAt": "2026-12-26T06:17:09.062Z",
+    "reviews": [],
+    "avgRating": 0,
+    "reviewCount": 0
   },
   {
     "id": "osm-node-5043779542",
