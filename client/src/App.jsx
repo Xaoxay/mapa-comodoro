@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useShops } from './context/ShopsContext';
 import { getCategoryLabel, getDistanceKm, isPromoActive } from './constants/comodoro';
@@ -228,16 +228,20 @@ export default function App() {
     setPickingLocation(true);
   }
 
-  function handlePickCoordinates({ lat, lng }) {
+  const handleSelectShop = useCallback((shop) => {
+    setSelectedShopId(shop.id);
+  }, []);
+
+  const handleCancelPicking = useCallback(() => {
+    setPickingLocation(false);
+    setShowShopForm(true);
+  }, []);
+
+  const handlePickCoordinates = useCallback(({ lat, lng }) => {
     setFormDraft((prev) => ({ ...(prev || {}), lat, lng }));
     setPickingLocation(false);
     setShowShopForm(true);
-  }
-
-  function handleCancelPicking() {
-    setPickingLocation(false);
-    setShowShopForm(true);
-  }
+  }, []);
 
   async function handleSubmitShop(payload) {
     if (editingShop) {
@@ -265,7 +269,7 @@ export default function App() {
         shops={filteredShops}
         selectedShop={selectedShop}
         userLocation={userLocation}
-        onSelectShop={(shop) => setSelectedShopId(shop.id)}
+        onSelectShop={handleSelectShop}
         pickingLocation={pickingLocation}
         onPickCoordinates={handlePickCoordinates}
         onCancelPicking={handleCancelPicking}

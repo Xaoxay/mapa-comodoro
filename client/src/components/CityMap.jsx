@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
   MapContainer,
@@ -18,8 +18,12 @@ import {
   isPromoActive
 } from '../constants/comodoro';
 
-const CLUSTER_RADIUS_PX = 52;
+const CLUSTER_RADIUS_PX = 54;
 const LABEL_MIN_ZOOM = 16;
+
+// Icon caches prevent Leaflet from destroying/recreating marker DOM nodes on every render
+const pinIconCache = new Map();
+const clusterIconCache = new Map();
 
 function escapeHtml(str) {
   return String(str || '')
@@ -29,10 +33,16 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function createCategoryPinIcon(shop, isSelected, showLabel) {
+function getCategoryPinIcon(shop, isSelected, showLabel) {
+  const hasPromo = isPromoActive(shop);
+  const labelText = isSelected || showLabel ? shop.name : '';
+  const cacheKey = `${shop.category}|${shop.isOpen ? 1 : 0}|${hasPromo ? 1 : 0}|${isSelected ? 1 : 0}|${labelText}`;
+
+  const cached = pinIconCache.get(cacheKey);
+  if (cached) return cached;
+
   const meta = getCategoryMeta(shop.category);
   const statusColor = shop.isOpen ? '#16a34a' : '#dc2626';
-  const hasPromo = isPromoActive(shop);
   const classes = [
     'map-pin-wrapper',
     isSelected ? 'is-selected' : '',
@@ -46,12 +56,11 @@ function createCategoryPinIcon(shop, isSelected, showLabel) {
     ? '<span class="map-pin-promo-tag" title="Promo activa">%</span>'
     : '';
 
-  const labelHtml =
-    isSelected || showLabel
-      ? `<div class="map-pin-label ${isSelected ? 'is-selected' : ''}">${escapeHtml(shop.name)}</div>`
-      : '';
+  const labelHtml = labelText
+    ? `<div class="map-pin-label ${isSelected ? 'is-selected' : ''}">${escapeHtml(labelText)}</div>`
+    : '';
 
-  return L.divIcon({
+  const icon = L.divIcon({
     className: 'custom-category-pin',
     html: `
       <div class="${classes}">
@@ -71,12 +80,21 @@ function createCategoryPinIcon(shop, isSelected, showLabel) {
     iconAnchor: [0, 0],
     popupAnchor: [0, -40]
   });
+
+  // Cap cache size to avoid unbounded memory growth
+  if (pinIconCache.size > 600) pinIconCache.clear();
+  pinIconCache.set(cacheKey, icon);
+  return icon;
 }
 
-function createClusterIcon(count, hasPromo) {
+function getClusterIcon(count, hasPromo) {
+  const cacheKey = `${count}|${hasPromo ? 1 : 0}`;
+  const cached = clusterIconCache.get(cacheKey);
+  if (cached) return cached;
+
   const size = count >= 40 ? 48 : count >= 15 ? 42 : 36;
   const promoDot = hasPromo ? '<span class="cluster-promo-dot">%</span>' : '';
-  return L.divIcon({
+  const icon = L.divIcon({
     className: 'custom-cluster-pin',
     html: `
       <div class="cluster-bubble" style="width:${size}px;height:${size}px;">
@@ -87,6 +105,10 @@ function createClusterIcon(count, hasPromo) {
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2]
   });
+
+  if (clusterIconCache.size > 200) clusterIconCache.clear();
+  clusterIconCache.set(cacheKey, icon);
+  return icon;
 }
 
 const userLocationIcon = L.divIcon({
@@ -98,60 +120,65 @@ const userLocationIcon = L.divIcon({
 
 function MapViewportController({ selectedShop, userLocation, targetZone }) {
   const map = useMap();
+  const resizeTimerRef = useRef(null);
 
   useEffect(() => {
     const container = map.getContainer();
     const observer = new ResizeObserver(() => {
-      map.invalidateSize();
+      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
+      resizeTimerRef.current = setTimeout(() => {
+        map.invalidateSize({ animate: false });
+      }, 120);
     });
     observer.observe(container);
-    return () => observer.disconnect();
+    return () => {
+      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
+      observer.disconnect();
+    };
   }, [map]);
 
   useEffect(() => {
     if (selectedShop && Number.isFinite(selectedShop.lat) && Number.isFinite(selectedShop.lng)) {
-      const timer = setTimeout(() => {
-        map.invalidateSize();
-        map.flyTo([selectedShop.lat, selectedShop.lng], Math.max(map.getZoom(), 16), {
-          duration: 0.65
-        });
-      }, 60);
-      return () => clearTimeout(timer);
+      map.flyTo([selectedShop.lat, selectedShop.lng], Math.max(map.getZoom(), 16), {
+        duration: 0.45,
+        easeLinearity: 0.35
+      });
     }
-  }, [selectedShop, map]);
+  }, [selectedShop?.id, map]);
 
   useEffect(() => {
     if (userLocation && !selectedShop) {
-      map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.7 });
+      map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.5 });
     }
-  }, [userLocation, selectedShop, map]);
+  }, [userLocation, map]);
 
   useEffect(() => {
     if (targetZone) {
-      map.flyTo(targetZone.center, targetZone.zoom, { duration: 0.7 });
+      map.flyTo(targetZone.center, targetZone.zoom, { duration: 0.5 });
     }
   }, [targetZone, map]);
 
   return null;
 }
 
-function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }) {
+const ClusteredMarkers = memo(function ClusteredMarkers({
+  shops,
+  selectedShopId,
+  pickingLocation,
+  onSelectShop
+}) {
   const map = useMap();
-  const [viewTick, setViewTick] = useState(0);
   const [zoom, setZoom] = useState(() => map.getZoom());
 
+  // Only recalculate clusters when zoom changes (NEVER on pan!) -> zero stutter & zero jumping clusters
   useMapEvents({
     zoomend() {
-      setZoom(map.getZoom());
-      setViewTick((t) => t + 1);
-    },
-    moveend() {
-      setViewTick((t) => t + 1);
+      const nextZoom = map.getZoom();
+      setZoom((prev) => (prev === nextZoom ? prev : nextZoom));
     }
   });
 
   const clusters = useMemo(() => {
-    // Keep all individual pins visible at street zoom or when picking location
     if (zoom >= LABEL_MIN_ZOOM || pickingLocation) {
       return shops.map((shop) => ({
         type: 'single',
@@ -162,14 +189,15 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
       }));
     }
 
+    // Use world-projected pixel coordinates at the current zoom (pan-invariant!)
     const result = [];
     const grouped = [];
+    const radiusSq = CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX;
 
     for (const shop of shops) {
       if (!Number.isFinite(shop.lat) || !Number.isFinite(shop.lng)) continue;
 
-      // Always keep the currently selected shop unclustered so it's clearly visible
-      if (selectedShop && shop.id === selectedShop.id) {
+      if (selectedShopId && shop.id === selectedShopId) {
         result.push({
           type: 'single',
           id: shop.id,
@@ -180,13 +208,14 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
         continue;
       }
 
-      const pt = map.latLngToContainerPoint([shop.lat, shop.lng]);
+      const pt = map.project([shop.lat, shop.lng], zoom);
       let targetCluster = null;
 
-      for (const c of grouped) {
+      for (let i = 0; i < grouped.length; i += 1) {
+        const c = grouped[i];
         const dx = pt.x - c.x;
         const dy = pt.y - c.y;
-        if (dx * dx + dy * dy <= CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
+        if (dx * dx + dy * dy <= radiusSq) {
           targetCluster = c;
           break;
         }
@@ -208,7 +237,8 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
       }
     }
 
-    for (const c of grouped) {
+    for (let i = 0; i < grouped.length; i += 1) {
+      const c = grouped[i];
       if (c.items.length === 1) {
         const s = c.items[0];
         result.push({
@@ -221,7 +251,7 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
       } else {
         result.push({
           type: 'cluster',
-          id: `cluster-${c.items[0].id}-${c.items.length}`,
+          id: `cluster-${zoom}-${c.items[0].id}-${c.items.length}`,
           lat: c.lat,
           lng: c.lng,
           items: c.items,
@@ -231,7 +261,7 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
     }
 
     return result;
-  }, [shops, selectedShop, pickingLocation, zoom, viewTick, map]);
+  }, [shops, selectedShopId, pickingLocation, zoom, map]);
 
   const showLabels = zoom >= LABEL_MIN_ZOOM;
 
@@ -243,14 +273,14 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
             <Marker
               key={item.id}
               position={[item.lat, item.lng]}
-              icon={createClusterIcon(item.items.length, item.hasPromo)}
+              icon={getClusterIcon(item.items.length, item.hasPromo)}
               eventHandlers={{
                 click: () => {
                   const bounds = L.latLngBounds(item.items.map((s) => [s.lat, s.lng]));
                   if (bounds.isValid()) {
-                    map.flyToBounds(bounds.pad(0.25), { maxZoom: 16, duration: 0.6 });
+                    map.flyToBounds(bounds.pad(0.25), { maxZoom: 16, duration: 0.45 });
                   } else {
-                    map.flyTo([item.lat, item.lng], Math.min(zoom + 2, 16), { duration: 0.6 });
+                    map.flyTo([item.lat, item.lng], Math.min(zoom + 2, 16), { duration: 0.45 });
                   }
                 }
               }}
@@ -264,7 +294,7 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
           <Marker
             key={shop.id}
             position={[shop.lat, shop.lng]}
-            icon={createCategoryPinIcon(shop, selectedShop?.id === shop.id, showLabels)}
+            icon={getCategoryPinIcon(shop, selectedShopId === shop.id, showLabels)}
             eventHandlers={{
               click: () => {
                 if (!pickingLocation) onSelectShop(shop);
@@ -277,7 +307,7 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
               <span>
                 {meta.label} · {shop.isOpen ? 'Abierto' : 'Cerrado'}
               </span>
-              {shop.promoText && (
+              {isPromoActive(shop) && (
                 <>
                   <br />
                   <strong style={{ color: '#b45309' }}>Promo: {shop.promoText}</strong>
@@ -295,7 +325,7 @@ function ClusteredMarkers({ shops, selectedShop, pickingLocation, onSelectShop }
       })}
     </>
   );
-}
+});
 
 function MapClickHandler({ pickingLocation, onPickCoordinates }) {
   useMapEvents({
@@ -311,7 +341,7 @@ function MapClickHandler({ pickingLocation, onPickCoordinates }) {
   return null;
 }
 
-export default function CityMap({
+const CityMap = memo(function CityMap({
   shops,
   selectedShop,
   userLocation,
@@ -321,13 +351,12 @@ export default function CityMap({
   onCancelPicking,
   lastEventMessage
 }) {
-  const [mapStyle, setMapStyle] = useState('streets'); // 'streets' | 'satellite' | 'dark'
+  const [mapStyle, setMapStyle] = useState('streets');
   const [activeZoneId, setActiveZoneId] = useState('all');
   const [targetZone, setTargetZone] = useState(null);
 
   function handleSelectZone(zone) {
     setActiveZoneId(zone.id);
-    // Create a fresh object so clicking the same zone re-centers cleanly
     setTargetZone({ ...zone, _ts: Date.now() });
   }
 
@@ -403,6 +432,11 @@ export default function CityMap({
         zoom={COMODORO_DEFAULT_ZOOM}
         zoomControl={false}
         scrollWheelZoom
+        preferCanvas
+        inertia
+        inertiaDeceleration={2800}
+        wheelDebounceTime={40}
+        wheelPxPerZoomLevel={90}
         style={{ cursor: pickingLocation ? 'crosshair' : 'grab' }}
       >
         <ZoomControl position="bottomright" />
@@ -413,17 +447,23 @@ export default function CityMap({
               attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
               maxZoom={18}
+              keepBuffer={4}
+              updateWhenIdle={false}
             />
             <TileLayer
               attribution="&copy; Esri"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
               maxZoom={18}
+              keepBuffer={4}
+              updateWhenIdle={false}
             />
           </>
         ) : (
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            keepBuffer={4}
+            updateWhenIdle={false}
           />
         )}
 
@@ -447,11 +487,13 @@ export default function CityMap({
 
         <ClusteredMarkers
           shops={shops}
-          selectedShop={selectedShop}
+          selectedShopId={selectedShop?.id || null}
           pickingLocation={pickingLocation}
           onSelectShop={onSelectShop}
         />
       </MapContainer>
     </div>
   );
-}
+});
+
+export default CityMap;

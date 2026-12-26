@@ -5,7 +5,7 @@
   /* Neutral Surfaces */
   --surface-canvas: #eef2f6;
   --surface-card: #ffffff;
-  --surface-glass: rgba(255, 255, 255, 0.94);
+  --surface-glass: rgba(255, 255, 255, 0.98);
   --surface-subtle: #f8fafc;
   --surface-muted: #f1f5f9;
   --border-subtle: rgba(15, 23, 42, 0.08);
@@ -224,8 +224,7 @@ textarea:focus {
 }
 
 .leaflet-tile-pane {
-  filter: saturate(0.84) brightness(1.03) contrast(0.96);
-  transition: filter 240ms ease;
+  will-change: transform;
 }
 
 .map-style-satellite .leaflet-tile-pane {
@@ -313,7 +312,6 @@ textarea:focus {
   align-items: center;
   gap: 4px;
   background: var(--surface-glass);
-  backdrop-filter: blur(14px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   padding: 4px;
@@ -548,7 +546,6 @@ textarea:focus {
   align-items: center;
   gap: 8px;
   background: var(--surface-glass);
-  backdrop-filter: blur(14px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-pill);
   padding: 6px 8px 6px 14px;
@@ -608,11 +605,11 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   background: var(--surface-glass);
-  backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
+  contain: layout style;
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
@@ -1480,13 +1477,13 @@ textarea:focus {
   max-width: calc(100vw - 32px);
   z-index: var(--z-detail);
   background: var(--surface-glass);
-  backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  contain: layout style;
   animation: slide-in-right 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
