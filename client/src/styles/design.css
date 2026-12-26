@@ -213,7 +213,6 @@ textarea:focus {
 .map-stage {
   position: absolute;
   inset: 0;
-  z-index: var(--z-map);
 }
 
 .leaflet-container {

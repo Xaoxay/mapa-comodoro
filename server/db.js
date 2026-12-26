@@ -64,9 +64,19 @@ function readJson(filePath) {
 
 function writeJson(filePath, data) {
   ensureDataFiles();
-  const tempPath = `${filePath}.tmp`;
-  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tempPath, filePath);
+  const content = JSON.stringify(data, null, 2);
+  const tempPath = `${filePath}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, content, 'utf8');
+    fs.renameSync(tempPath, filePath);
+  } catch {
+    try {
+      if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+    } catch {
+      // ignore cleanup error
+    }
+    fs.writeFileSync(filePath, content, 'utf8');
+  }
 }
 
 function normalizeShop(shop) {
