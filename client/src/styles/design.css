@@ -1249,6 +1249,106 @@ textarea:focus {
   border-radius: 10px;
 }
 
+/* In-app Route HUD Card */
+.route-hud-card {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-banner);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 280px;
+  max-width: min(440px, calc(100vw - 32px));
+}
+
+.route-hud-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-hover);
+}
+
+.route-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.route-hud-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.route-hud-metrics strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--accent-hover);
+}
+
+.route-hud-metrics span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.route-mode-pills {
+  display: inline-flex;
+  background: var(--surface-muted);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 3px;
+}
+
+.route-mode-pills button {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-pill);
+  color: var(--ink-secondary);
+}
+
+.route-mode-pills button.is-active {
+  background: var(--surface-card);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.route-hud-sub {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.external-maps-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  text-decoration: none;
+}
+
+.external-maps-link:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
 .barrio-select {
   flex: 1;
   padding: 7px 10px;

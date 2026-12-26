@@ -49,6 +49,7 @@ export default function SidebarList({
   onlyMercadoPago,
   onOnlyMercadoPagoChange,
   userLocation,
+  proximityLabel,
   locating,
   locationError,
   onToggleNearMe,
@@ -130,8 +131,8 @@ export default function SidebarList({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Buscar tiendas, promos o barrios..."
-              aria-label="Buscar tiendas"
+              placeholder="¿Qué buscás? Ej: farmacia, café, ferretería..."
+              aria-label="Buscar tiendas o productos cercanos"
             />
             {searchQuery && (
               <button
@@ -263,9 +264,11 @@ export default function SidebarList({
 
         <div className="list-meta-bar">
           <span>
-            {shops.length} {shops.length === 1 ? 'emprendimiento' : 'emprendimientos'}
+            {shops.length} {shops.length === 1 ? 'resultado' : 'resultados'}
           </span>
-          <span>{userLocation ? 'Ordenados por distancia' : 'Comodoro Rivadavia'}</span>
+          <span>
+            {proximityLabel ? `Más cercanos a ${proximityLabel}` : 'Comodoro Rivadavia'}
+          </span>
         </div>
 
         <div className="shop-list">

@@ -8,6 +8,7 @@ import {
   Clock,
   CreditCard,
   Edit3,
+  ExternalLink,
   Flag,
   Footprints,
   Heart,
@@ -43,6 +44,8 @@ export default function ShopDetailPanel({
   currentUserName,
   isFavorite,
   onToggleFavorite,
+  onShowRoute,
+  routeLoading,
   onClaimShop,
   onAddReview,
   onReportShop,
@@ -318,16 +321,18 @@ export default function ShopDetailPanel({
         )}
 
         <div className="detail-actions-row detail-actions-3">
-          <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="action-link btn-primary"
-            onClick={() => onTrackMetric(shop.id, 'directions')}
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={routeLoading}
+            onClick={() => {
+              onTrackMetric(shop.id, 'directions');
+              onShowRoute(shop);
+            }}
           >
             <Navigation size={15} />
-            Cómo llegar
-          </a>
+            {routeLoading ? 'Calculando...' : 'Cómo llegar'}
+          </button>
           <button
             type="button"
             className={isFavorite ? 'btn-fav-active' : ''}
@@ -346,6 +351,17 @@ export default function ShopDetailPanel({
             {copied ? <Check size={15} /> : <Share2 size={15} />}
           </button>
         </div>
+
+        <a
+          href={directionsUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="external-maps-link"
+          onClick={() => onTrackMetric(shop.id, 'directions')}
+        >
+          <ExternalLink size={13} />
+          Abrir navegación paso a paso en Google Maps
+        </a>
 
         {whatsappUrl && (
           <a

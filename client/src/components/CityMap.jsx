@@ -3,17 +3,29 @@ import L from 'leaflet';
 import {
   MapContainer,
   Marker,
+  Polyline,
   Popup,
   TileLayer,
   ZoomControl,
   useMap,
   useMapEvents
 } from 'react-leaflet';
-import { Compass, Crosshair, Map as MapIcon, Moon, Satellite } from 'lucide-react';
+import {
+  Car,
+  Compass,
+  Crosshair,
+  Footprints,
+  Map as MapIcon,
+  Moon,
+  Navigation,
+  Satellite,
+  X
+} from 'lucide-react';
 import {
   COMODORO_CENTER,
   COMODORO_DEFAULT_ZOOM,
   COMODORO_ZONES,
+  formatDistance,
   getCategoryMeta,
   isPromoActive
 } from '../constants/comodoro';
@@ -118,7 +130,7 @@ const userLocationIcon = L.divIcon({
   iconAnchor: [10, 10]
 });
 
-function MapViewportController({ selectedShop, userLocation, targetZone }) {
+function MapViewportController({ selectedShop, userLocation, targetZone, activeRoute }) {
   const map = useMap();
   const resizeTimerRef = useRef(null);
 
@@ -138,13 +150,25 @@ function MapViewportController({ selectedShop, userLocation, targetZone }) {
   }, [map]);
 
   useEffect(() => {
+    if (activeRoute?.positions?.length >= 2) {
+      const bounds = L.latLngBounds(activeRoute.positions);
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, {
+          paddingTopLeft: [410, 96],
+          paddingBottomRight: [390, 120],
+          maxZoom: 16,
+          animate: true
+        });
+      }
+      return;
+    }
     if (selectedShop && Number.isFinite(selectedShop.lat) && Number.isFinite(selectedShop.lng)) {
       map.flyTo([selectedShop.lat, selectedShop.lng], Math.max(map.getZoom(), 16), {
         duration: 0.45,
         easeLinearity: 0.35
       });
     }
-  }, [selectedShop?.id, map]);
+  }, [selectedShop?.id, activeRoute, map]);
 
   useEffect(() => {
     if (userLocation && !selectedShop) {
@@ -345,6 +369,10 @@ const CityMap = memo(function CityMap({
   shops,
   selectedShop,
   userLocation,
+  activeRoute,
+  routeLoading,
+  onChangeRouteMode,
+  onClearRoute,
   onSelectShop,
   pickingLocation,
   onPickCoordinates,
@@ -372,10 +400,63 @@ const CityMap = memo(function CityMap({
         </div>
       )}
 
-      {lastEventMessage && !pickingLocation && (
+      {lastEventMessage && !pickingLocation && !activeRoute && !routeLoading && (
         <div className="realtime-toast" role="status">
           <span className="live-dot" />
           <span>{lastEventMessage}</span>
+        </div>
+      )}
+
+      {(activeRoute || routeLoading) && !pickingLocation && (
+        <div className="route-hud-card" role="region" aria-label="Ruta en el mapa">
+          {routeLoading ? (
+            <div className="route-hud-loading">
+              <Navigation size={15} />
+              <span>Calculando mejor camino en Comodoro...</span>
+            </div>
+          ) : (
+            <>
+              <div className="route-hud-top">
+                <div className="route-hud-metrics">
+                  <strong>{activeRoute.durationMin} min</strong>
+                  <span>({formatDistance(activeRoute.distanceKm)})</span>
+                </div>
+                <div className="route-mode-pills">
+                  <button
+                    type="button"
+                    className={activeRoute.mode === 'driving' ? 'is-active' : ''}
+                    onClick={() => onChangeRouteMode('driving')}
+                    title="En auto"
+                  >
+                    <Car size={13} />
+                    Auto
+                  </button>
+                  <button
+                    type="button"
+                    className={activeRoute.mode === 'walking' ? 'is-active' : ''}
+                    onClick={() => onChangeRouteMode('walking')}
+                    title="Caminando"
+                  >
+                    <Footprints size={13} />
+                    A pie
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost btn-icon"
+                  onClick={onClearRoute}
+                  title="Cerrar ruta"
+                  aria-label="Cerrar ruta"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div className="route-hud-sub">
+                Desde <strong>{activeRoute.fromLabel}</strong> hasta{' '}
+                <strong>{activeRoute.shopName}</strong>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -471,11 +552,48 @@ const CityMap = memo(function CityMap({
           selectedShop={selectedShop}
           userLocation={userLocation}
           targetZone={targetZone}
+          activeRoute={activeRoute}
         />
         <MapClickHandler
           pickingLocation={pickingLocation}
           onPickCoordinates={onPickCoordinates}
         />
+
+        {activeRoute?.positions?.length >= 2 && (
+          <>
+            <Polyline
+              positions={activeRoute.positions}
+              pathOptions={{
+                color: '#ffffff',
+                weight: 9,
+                opacity: 0.9,
+                lineCap: 'round',
+                lineJoin: 'round'
+              }}
+            />
+            <Polyline
+              positions={activeRoute.positions}
+              pathOptions={{
+                color: activeRoute.mode === 'walking' ? '#2563eb' : '#0d9488',
+                weight: 5,
+                opacity: 0.95,
+                dashArray: activeRoute.mode === 'walking' ? '8 10' : undefined,
+                lineCap: 'round',
+                lineJoin: 'round'
+              }}
+            />
+            {!userLocation && activeRoute.from && (
+              <Marker
+                position={[activeRoute.from.lat, activeRoute.from.lng]}
+                icon={userLocationIcon}
+              >
+                <Popup>
+                  <strong>Salida: {activeRoute.fromLabel}</strong>
+                </Popup>
+              </Marker>
+            )}
+          </>
+        )}
 
         {userLocation && (
           <Marker position={[userLocation.lat, userLocation.lng]} icon={userLocationIcon}>

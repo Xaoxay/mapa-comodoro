@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useShops } from './context/ShopsContext';
-import { getCategoryLabel, getDistanceKm, isPromoActive } from './constants/comodoro';
+import {
+  BARRIO_CENTERS,
+  getCategoryLabel,
+  getDistanceKm,
+  isPromoActive,
+  matchesSmartSearch
+} from './constants/comodoro';
+import { fetchStreetRoute } from './services/routing';
 import AuthGateModal from './components/AuthGateModal';
 import HeaderBar from './components/HeaderBar';
 import SidebarList from './components/SidebarList';
@@ -42,6 +49,8 @@ export default function App() {
   const [userLocation, setUserLocation] = useState(null);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [activeRoute, setActiveRoute] = useState(null);
+  const [routeLoading, setRouteLoading] = useState(false);
 
   const [selectedShopId, setSelectedShopId] = useState(() => initialParams.get('shop') || null);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -100,12 +109,24 @@ export default function App() {
     return shops.filter((s) => set.has(s.id));
   }, [shops, user, favoriteIds]);
 
+  // Reference point for proximity search & routing:
+  // Uses GPS when enabled, or the selected Comodoro barrio (fallback: Centro) when searching
+  const referencePoint = useMemo(() => {
+    if (userLocation) {
+      return { lat: userLocation.lat, lng: userLocation.lng, label: 'tu ubicación' };
+    }
+    if (barrioFilter !== 'all' && BARRIO_CENTERS[barrioFilter]) {
+      return { ...BARRIO_CENTERS[barrioFilter], label: barrioFilter };
+    }
+    return { ...BARRIO_CENTERS.Centro, label: 'Centro' };
+  }, [userLocation, barrioFilter]);
+
+  const shouldRankByProximity = Boolean(userLocation || searchQuery.trim());
+
   const filteredShops = useMemo(() => {
     let base = shops;
     if (activeTab === 'mine' && user) base = myShops;
     else if (activeTab === 'favorites' && user) base = favoriteShops;
-
-    const q = searchQuery.trim().toLowerCase();
 
     const matched = base
       .filter((shop) => {
@@ -117,20 +138,17 @@ export default function App() {
         if (onlyPromos && !isPromoActive(shop)) return false;
         if (onlyDelivery && !shop.hasDelivery && shop.businessType !== 'delivery') return false;
         if (onlyMercadoPago && !shop.acceptsMercadoPago) return false;
-        if (q) {
-          const haystack = `${shop.name} ${shop.description} ${shop.barrio} ${shop.address} ${shop.promoText || ''}`.toLowerCase();
-          if (!haystack.includes(q)) return false;
-        }
+        if (searchQuery.trim() && !matchesSmartSearch(shop, searchQuery)) return false;
         return true;
       })
       .map((shop) => ({
         ...shop,
-        _distanceKm: userLocation
-          ? getDistanceKm(userLocation.lat, userLocation.lng, shop.lat, shop.lng)
+        _distanceKm: shouldRankByProximity
+          ? getDistanceKm(referencePoint.lat, referencePoint.lng, shop.lat, shop.lng)
           : undefined
       }));
 
-    if (userLocation) {
+    if (shouldRankByProximity) {
       matched.sort((a, b) => (a._distanceKm ?? Infinity) - (b._distanceKm ?? Infinity));
     }
     return matched;
@@ -147,13 +165,88 @@ export default function App() {
     onlyDelivery,
     onlyMercadoPago,
     searchQuery,
-    userLocation
+    shouldRankByProximity,
+    referencePoint
   ]);
 
   const selectedDistanceKm = useMemo(() => {
-    if (!selectedShop || !userLocation) return undefined;
-    return getDistanceKm(userLocation.lat, userLocation.lng, selectedShop.lat, selectedShop.lng);
-  }, [selectedShop, userLocation]);
+    if (!selectedShop || !shouldRankByProximity) return undefined;
+    return getDistanceKm(
+      referencePoint.lat,
+      referencePoint.lng,
+      selectedShop.lat,
+      selectedShop.lng
+    );
+  }, [selectedShop, shouldRankByProximity, referencePoint]);
+
+  async function computeRouteToShop(shop, mode = 'driving', overrideOrigin = null) {
+    setRouteLoading(true);
+    try {
+      const origin = overrideOrigin || referencePoint;
+      const route = await fetchStreetRoute({
+        from: { lat: origin.lat, lng: origin.lng },
+        to: { lat: shop.lat, lng: shop.lng },
+        mode
+      });
+      setActiveRoute({
+        ...route,
+        from: { lat: origin.lat, lng: origin.lng },
+        to: { lat: shop.lat, lng: shop.lng },
+        fromLabel: origin.label,
+        shopId: shop.id,
+        shopName: shop.name
+      });
+    } finally {
+      setRouteLoading(false);
+    }
+  }
+
+  function handleShowRoute(shop) {
+    if (userLocation) {
+      computeRouteToShop(shop, activeRoute?.mode || 'driving', {
+        lat: userLocation.lat,
+        lng: userLocation.lng,
+        label: 'tu ubicación'
+      });
+      return;
+    }
+    if (navigator.geolocation) {
+      setRouteLoading(true);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setUserLocation(loc);
+          computeRouteToShop(shop, activeRoute?.mode || 'driving', {
+            ...loc,
+            label: 'tu ubicación'
+          });
+        },
+        () => {
+          computeRouteToShop(shop, activeRoute?.mode || 'driving', referencePoint);
+        },
+        { enableHighAccuracy: true, timeout: 4000 }
+      );
+    } else {
+      computeRouteToShop(shop, activeRoute?.mode || 'driving', referencePoint);
+    }
+  }
+
+  const handleChangeRouteMode = useCallback(
+    (nextMode) => {
+      if (!activeRoute) return;
+      const targetShop = shops.find((s) => s.id === activeRoute.shopId);
+      if (!targetShop) return;
+      computeRouteToShop(targetShop, nextMode, {
+        ...activeRoute.from,
+        label: activeRoute.fromLabel
+      });
+    },
+    [activeRoute, shops]
+  );
+
+  const handleClearRoute = useCallback(() => {
+    setActiveRoute(null);
+  }, []);
 
   function handleToggleNearMe() {
     setLocationError('');
@@ -269,6 +362,10 @@ export default function App() {
         shops={filteredShops}
         selectedShop={selectedShop}
         userLocation={userLocation}
+        activeRoute={activeRoute}
+        routeLoading={routeLoading}
+        onChangeRouteMode={handleChangeRouteMode}
+        onClearRoute={handleClearRoute}
         onSelectShop={handleSelectShop}
         pickingLocation={pickingLocation}
         onPickCoordinates={handlePickCoordinates}
@@ -299,6 +396,7 @@ export default function App() {
         onlyMercadoPago={onlyMercadoPago}
         onOnlyMercadoPagoChange={setOnlyMercadoPago}
         userLocation={userLocation}
+        proximityLabel={shouldRankByProximity ? referencePoint.label : ''}
         locating={locating}
         locationError={locationError}
         onToggleNearMe={handleToggleNearMe}
@@ -324,6 +422,8 @@ export default function App() {
           currentUserName={user?.name}
           isFavorite={favoriteIds.includes(selectedShop.id)}
           onToggleFavorite={handleToggleFavorite}
+          onShowRoute={handleShowRoute}
+          routeLoading={routeLoading}
           onClaimShop={handleClaimShop}
           onAddReview={handleAddReview}
           onReportShop={reportShop}

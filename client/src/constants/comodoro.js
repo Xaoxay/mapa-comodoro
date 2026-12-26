@@ -183,3 +183,133 @@ export const REPORT_REASONS = [
   'Horario desactualizado',
   'Comercio duplicado'
 ];
+
+export const BARRIO_CENTERS = {
+  Centro: { lat: -45.8625, lng: -67.4825 },
+  'La Loma': { lat: -45.8685, lng: -67.4965 },
+  Pueyrredón: { lat: -45.8845, lng: -67.5145 },
+  Roca: { lat: -45.8855, lng: -67.4925 },
+  'Jorge Newbery': { lat: -45.8735, lng: -67.5085 },
+  'San Martín': { lat: -45.8755, lng: -67.5225 },
+  'Km 3': { lat: -45.8405, lng: -67.4705 },
+  'Km 4': { lat: -45.8295, lng: -67.4685 },
+  'Km 5': { lat: -45.8225, lng: -67.4665 },
+  'Km 8': { lat: -45.8058, lng: -67.4655 },
+  'Diadema Argentina': { lat: -45.7895, lng: -67.6845 },
+  'Próspero Palazzo': { lat: -45.7925, lng: -67.4765 },
+  'Caleta Córdova': { lat: -45.7525, lng: -67.3725 },
+  'Rada Tilly': { lat: -45.9255, lng: -67.5545 }
+};
+
+const CATEGORY_SYNONYMS = {
+  gastronomia: [
+    'comida',
+    'comer',
+    'cafe',
+    'cafeteria',
+    'desayuno',
+    'merienda',
+    'cena',
+    'almuerzo',
+    'pan',
+    'panaderia',
+    'facturas',
+    'pizza',
+    'empanadas',
+    'hamburguesa',
+    'cerveza',
+    'bar',
+    'helado',
+    'heladeria',
+    'super',
+    'supermercado',
+    'almacen',
+    'kiosco',
+    'carniceria',
+    'verduleria',
+    'restaurante'
+  ],
+  indumentaria: [
+    'ropa',
+    'zapatillas',
+    'zapatos',
+    'campera',
+    'remera',
+    'pantalon',
+    'moda',
+    'tienda',
+    'boutique'
+  ],
+  salud: [
+    'farmacia',
+    'remedios',
+    'medicamentos',
+    'peluqueria',
+    'barberia',
+    'estetica',
+    'belleza',
+    'veterinaria',
+    'mascotas',
+    'optica',
+    'lentes'
+  ],
+  tecnologia: [
+    'celular',
+    'celulares',
+    'telefono',
+    'computadora',
+    'notebook',
+    'pc',
+    'reparacion',
+    'tecnico',
+    'electronica',
+    'accesorios'
+  ],
+  hogar: [
+    'ferreteria',
+    'herramientas',
+    'muebles',
+    'deco',
+    'decoracion',
+    'plantas',
+    'vivero',
+    'flores',
+    'floreria',
+    'pintura',
+    'bazar'
+  ],
+  servicios: [
+    'taller',
+    'mecanico',
+    'auto',
+    'repuestos',
+    'lavanderia',
+    'fotocopias',
+    'imprenta',
+    'grafica',
+    'inmobiliaria',
+    'cerrajeria',
+    'bicicleta'
+  ]
+};
+
+function normalizeText(str) {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export function matchesSmartSearch(shop, rawQuery) {
+  const q = normalizeText(rawQuery).trim();
+  if (!q) return true;
+
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const meta = getCategoryMeta(shop.category);
+  const synonyms = CATEGORY_SYNONYMS[shop.category] || [];
+  const haystack = normalizeText(
+    `${shop.name} ${shop.description} ${shop.barrio} ${shop.address} ${shop.promoText || ''} ${meta.label} ${synonyms.join(' ')}`
+  );
+
+  return tokens.every((token) => haystack.includes(token));
+}
