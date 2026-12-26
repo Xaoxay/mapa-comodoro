@@ -10,8 +10,4 @@ services:
         value: production
       - key: AUTH_SECRET
         generateValue: true
-      - key: DATA_DIR
-        value: /var/data/mapa-comodoro/data
-      - key: UPLOADS_DIR
-        value: /var/data/mapa-comodoro/uploads
     healthCheckPath: /api/health
