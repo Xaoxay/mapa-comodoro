@@ -59,6 +59,7 @@ export default function SidebarList({
   onSelectShop,
   collapsed,
   onToggleCollapse,
+  hasActiveRoute,
   loading,
   error
 }) {
@@ -66,6 +67,12 @@ export default function SidebarList({
   // Mobile bottom-sheet snap state: 'peek' | 'half' | 'full'
   const [sheetSnap, setSheetSnap] = useState('peek');
   const dragStartYRef = useRef(null);
+
+  React.useEffect(() => {
+    if (hasActiveRoute) {
+      setSheetSnap('peek');
+    }
+  }, [hasActiveRoute]);
 
   const statusText =
     wsStatus === 'connected'

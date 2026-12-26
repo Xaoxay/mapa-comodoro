@@ -410,6 +410,7 @@ export default function App() {
         onSelectShop={(shop) => setSelectedShopId(shop.id)}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        hasActiveRoute={Boolean(activeRoute)}
         loading={shopsLoading}
         error={shopsError}
       />

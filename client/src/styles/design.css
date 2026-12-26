@@ -2074,7 +2074,20 @@ textarea:focus {
   }
 
   .explorer-panel.sheet-snap-peek {
-    height: 164px;
+    height: 156px;
+  }
+
+  .explorer-panel.sheet-snap-peek .explorer-subfilters,
+  .explorer-panel.sheet-snap-peek .explorer-quick-toggles,
+  .explorer-panel.sheet-snap-peek .segmented-tabs,
+  .explorer-panel.sheet-snap-peek .list-meta-bar,
+  .explorer-panel.sheet-snap-peek .shop-list {
+    display: none;
+  }
+
+  .leaflet-control-attribution {
+    z-index: 400 !important;
+    font-size: 9px !important;
   }
 
   .explorer-panel.sheet-snap-half {
