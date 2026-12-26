@@ -202,6 +202,10 @@ export default function App() {
   }
 
   function handleShowRoute(shop) {
+    // On mobile, close the detail sheet so the full street route is immediately visible
+    if (window.innerWidth <= 860) {
+      setSelectedShopId(null);
+    }
     if (userLocation) {
       computeRouteToShop(shop, activeRoute?.mode || 'driving', {
         lat: userLocation.lat,
@@ -362,6 +366,8 @@ export default function App() {
         shops={filteredShops}
         selectedShop={selectedShop}
         userLocation={userLocation}
+        locating={locating}
+        onToggleNearMe={handleToggleNearMe}
         activeRoute={activeRoute}
         routeLoading={routeLoading}
         onChangeRouteMode={handleChangeRouteMode}

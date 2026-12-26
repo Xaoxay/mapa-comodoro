@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BadgeCheck,
   Bell,
   BellRing,
+  ChevronDown,
+  ChevronUp,
   CreditCard,
   Heart,
   LocateFixed,
@@ -61,11 +63,36 @@ export default function SidebarList({
   error
 }) {
   const { wsStatus, onlineCount, notificationsEnabled, toggleNotifications } = useShops();
+  // Mobile bottom-sheet snap state: 'peek' | 'half' | 'full'
+  const [sheetSnap, setSheetSnap] = useState('peek');
+  const dragStartYRef = useRef(null);
 
   const statusText =
     wsStatus === 'connected'
       ? `En vivo · ${onlineCount} conectado${onlineCount === 1 ? '' : 's'}`
       : 'Reconectando...';
+
+  function cycleSheetSnap() {
+    setSheetSnap((prev) => (prev === 'peek' ? 'half' : prev === 'half' ? 'full' : 'peek'));
+  }
+
+  function handleSheetTouchStart(e) {
+    dragStartYRef.current = e.touches[0].clientY;
+  }
+
+  function handleSheetTouchEnd(e) {
+    if (dragStartYRef.current == null) return;
+    const deltaY = e.changedTouches[0].clientY - dragStartYRef.current;
+    dragStartYRef.current = null;
+    if (Math.abs(deltaY) < 28) return;
+    if (deltaY < 0) {
+      // Swiped up -> expand
+      setSheetSnap((prev) => (prev === 'peek' ? 'half' : 'full'));
+    } else {
+      // Swiped down -> collapse
+      setSheetSnap((prev) => (prev === 'full' ? 'half' : 'peek'));
+    }
+  }
 
   return (
     <>
@@ -81,7 +108,30 @@ export default function SidebarList({
         </button>
       )}
 
-      <aside className={`explorer-panel ${collapsed ? 'is-collapsed' : ''}`}>
+      <aside
+        className={`explorer-panel sheet-snap-${sheetSnap} ${collapsed ? 'is-collapsed' : ''}`}
+      >
+        <div
+          className="mobile-sheet-handle-area"
+          onTouchStart={handleSheetTouchStart}
+          onTouchEnd={handleSheetTouchEnd}
+          onClick={cycleSheetSnap}
+          role="button"
+          tabIndex={0}
+          aria-label="Deslizar o tocar para expandir o contraer lista"
+        >
+          <span className="mobile-sheet-pill" />
+          <div className="mobile-sheet-summary">
+            <span>
+              {shops.length} {shops.length === 1 ? 'lugar' : 'lugares'}
+              {proximityLabel ? ` · cerca de ${proximityLabel}` : ' en Comodoro'}
+            </span>
+            <span className="mobile-sheet-chevron">
+              {sheetSnap === 'full' ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            </span>
+          </div>
+        </div>
+
         <div className="explorer-header">
           <div className="brand-lockup">
             <div className="brand-mark" aria-hidden="true">
@@ -130,7 +180,13 @@ export default function SidebarList({
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
+              onFocus={() => {
+                if (sheetSnap === 'peek') setSheetSnap('half');
+              }}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                if (e.target.value.trim() && sheetSnap === 'peek') setSheetSnap('half');
+              }}
               placeholder="¿Qué buscás? Ej: farmacia, café, ferretería..."
               aria-label="Buscar tiendas o productos cercanos"
             />

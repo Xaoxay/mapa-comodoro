@@ -15,6 +15,8 @@ import {
   Compass,
   Crosshair,
   Footprints,
+  Layers,
+  LocateFixed,
   Map as MapIcon,
   Moon,
   Navigation,
@@ -153,9 +155,10 @@ function MapViewportController({ selectedShop, userLocation, targetZone, activeR
     if (activeRoute?.positions?.length >= 2) {
       const bounds = L.latLngBounds(activeRoute.positions);
       if (bounds.isValid()) {
+        const isMobile = window.innerWidth <= 860;
         map.fitBounds(bounds, {
-          paddingTopLeft: [410, 96],
-          paddingBottomRight: [390, 120],
+          paddingTopLeft: isMobile ? [28, 128] : [410, 96],
+          paddingBottomRight: isMobile ? [28, 190] : [390, 120],
           maxZoom: 16,
           animate: true
         });
@@ -369,6 +372,8 @@ const CityMap = memo(function CityMap({
   shops,
   selectedShop,
   userLocation,
+  locating,
+  onToggleNearMe,
   activeRoute,
   routeLoading,
   onChangeRouteMode,
@@ -386,6 +391,12 @@ const CityMap = memo(function CityMap({
   function handleSelectZone(zone) {
     setActiveZoneId(zone.id);
     setTargetZone({ ...zone, _ts: Date.now() });
+  }
+
+  function cycleMapStyle() {
+    setMapStyle((prev) =>
+      prev === 'streets' ? 'satellite' : prev === 'satellite' ? 'dark' : 'streets'
+    );
   }
 
   return (
@@ -459,6 +470,28 @@ const CityMap = memo(function CityMap({
           )}
         </div>
       )}
+
+      <div className="mobile-map-fabs" aria-label="Acciones rápidas del mapa">
+        <button
+          type="button"
+          className="mobile-fab-btn"
+          onClick={cycleMapStyle}
+          title="Cambiar vista del mapa (Calles / Satélite / Nocturno)"
+          aria-label="Cambiar vista del mapa"
+        >
+          <Layers size={19} />
+        </button>
+        <button
+          type="button"
+          className={`mobile-fab-btn ${userLocation ? 'is-active' : ''}`}
+          onClick={onToggleNearMe}
+          disabled={locating}
+          title="Centrar en mi ubicación"
+          aria-label="Centrar en mi ubicación"
+        >
+          <LocateFixed size={19} />
+        </button>
+      </div>
 
       <div className="map-controls-dock" aria-label="Controles del mapa">
         <div className="map-style-switcher" role="group" aria-label="Estilo del mapa">
