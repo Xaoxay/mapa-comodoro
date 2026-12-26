@@ -1,0 +1,19 @@
+{
+  "name": "Mapa Comodoro — Tiendas y Emprendimientos",
+  "short_name": "Mapa Comodoro",
+  "description": "Mapa interactivo en tiempo real de tiendas, emprendimientos y promos en Comodoro Rivadavia.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#eef2f6",
+  "theme_color": "#0d9488",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

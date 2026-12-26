@@ -1,0 +1,9 @@
+node_modules/
+client/node_modules/
+client/dist/
+.env
+server/data/*.tmp
+server/data/users.json
+server/data/reports.json
+server/uploads/*
+!server/uploads/.gitkeep
