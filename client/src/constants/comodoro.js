@@ -300,16 +300,103 @@ function normalizeText(str) {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
-export function matchesSmartSearch(shop, rawQuery) {
+// Fast bounded Levenshtein distance for typo tolerance (e.g. "heladria" -> "heladeria")
+function editDistanceWithin(a, b, maxDist) {
+  if (Math.abs(a.length - b.length) > maxDist) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const curr = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return false;
+    prev = curr;
+  }
+  return prev[b.length] <= maxDist;
+}
+
+// Stem/synonym pairs for direct specific-business matching (before broad category fallback)
+const SPECIFIC_ALIASES = {
+  helad: ['heladeria', 'helado', 'helados', 'grido', 'cremolatti', 'freddo'],
+  farmac: ['farmacia', 'remedios', 'medicamentos', 'perfumeria'],
+  remed: ['farmacia', 'remedios', 'medicamentos'],
+  cafe: ['cafe', 'cafeteria', 'coffee', 'patisserie', 'espresso'],
+  panad: ['panaderia', 'pan', 'facturas', 'confiteria', 'pasteleria'],
+  ferret: ['ferreteria', 'herramientas', 'pintureria', 'corralon'],
+  peluq: ['peluqueria', 'barberia', 'estetica', 'corte'],
+  veterin: ['veterinaria', 'mascotas', 'pet'],
+  pizz: ['pizza', 'pizzeria', 'empanadas'],
+  cervez: ['cerveza', 'cerveceria', 'bar', 'pub', 'antares'],
+  celul: ['celular', 'celulares', 'telefono', 'reparacion', 'tecnologia'],
+  super: ['supermercado', 'mercado', 'almacen', 'carrefour', 'anonima', 'cooperativa'],
+  librer: ['libreria', 'libros', 'papeleria', 'fotocopias']
+};
+
+function expandQueryToken(token) {
+  const expanded = new Set([token]);
+  for (const [prefix, words] of Object.entries(SPECIFIC_ALIASES)) {
+    if (
+      token.startsWith(prefix) ||
+      words.some(
+        (w) =>
+          w.startsWith(token) ||
+          (token.length >= 4 && editDistanceWithin(token, w, token.length >= 7 ? 2 : 1))
+      )
+    ) {
+      for (const w of words) expanded.add(w);
+    }
+  }
+  return Array.from(expanded);
+}
+
+function tokenMatchesWords(token, haystack, words) {
+  if (haystack.includes(token)) return true;
+  if (token.length < 4) return false;
+  const maxDist = token.length >= 7 ? 2 : 1;
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    if (w.length < 3) continue;
+    if (editDistanceWithin(token, w, maxDist)) return true;
+    // Also check prefix fuzzy match (e.g. "heladria" vs "heladerias")
+    if (w.length > token.length && editDistanceWithin(token, w.slice(0, token.length + 1), maxDist)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Returns relevance tier: 2 = direct match (name/desc/address/specific alias), 1 = broad category match, 0 = no match
+export function getSmartSearchScore(shop, rawQuery) {
   const q = normalizeText(rawQuery).trim();
-  if (!q) return true;
+  if (!q) return 2;
 
   const tokens = q.split(/\s+/).filter(Boolean);
+  const directText = normalizeText(
+    `${shop.name} ${shop.description} ${shop.barrio} ${shop.address} ${shop.promoText || ''}`
+  );
+  const directWords = directText.split(/[^a-z0-9]+/).filter(Boolean);
+
+  // 1. Check direct match (including fuzzy typos & specific business aliases like "heladria" -> "heladeria"/"helados")
+  const allDirect = tokens.every((token) => {
+    const candidates = expandQueryToken(token);
+    return candidates.some((cand) => tokenMatchesWords(cand, directText, directWords));
+  });
+  if (allDirect) return 2;
+
+  // 2. Fallback: broad category synonyms (with typo tolerance)
   const meta = getCategoryMeta(shop.category);
   const synonyms = CATEGORY_SYNONYMS[shop.category] || [];
-  const haystack = normalizeText(
-    `${shop.name} ${shop.description} ${shop.barrio} ${shop.address} ${shop.promoText || ''} ${meta.label} ${synonyms.join(' ')}`
-  );
+  const broadText = normalizeText(`${directText} ${meta.label} ${synonyms.join(' ')}`);
+  const broadWords = broadText.split(/[^a-z0-9]+/).filter(Boolean);
 
-  return tokens.every((token) => haystack.includes(token));
+  const allBroad = tokens.every((token) => tokenMatchesWords(token, broadText, broadWords));
+  return allBroad ? 1 : 0;
+}
+
+export function matchesSmartSearch(shop, rawQuery) {
+  return getSmartSearchScore(shop, rawQuery) > 0;
 }

@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import {
+  Circle,
   MapContainer,
   Marker,
   Polyline,
@@ -132,7 +133,7 @@ const userLocationIcon = L.divIcon({
   iconAnchor: [10, 10]
 });
 
-function MapViewportController({ selectedShop, userLocation, targetZone, activeRoute }) {
+function MapViewportController({ selectedShop, userLocation, locateTick, targetZone, activeRoute }) {
   const map = useMap();
   const resizeTimerRef = useRef(null);
 
@@ -174,10 +175,10 @@ function MapViewportController({ selectedShop, userLocation, targetZone, activeR
   }, [selectedShop?.id, activeRoute, map]);
 
   useEffect(() => {
-    if (userLocation && !selectedShop) {
+    if (userLocation && locateTick > 0) {
       map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.5 });
     }
-  }, [userLocation, map]);
+  }, [locateTick, map]);
 
   useEffect(() => {
     if (targetZone) {
@@ -372,8 +373,11 @@ const CityMap = memo(function CityMap({
   shops,
   selectedShop,
   userLocation,
+  locateTick,
   locating,
-  onToggleNearMe,
+  locationError,
+  onClearLocationError,
+  onCenterOnMe,
   activeRoute,
   routeLoading,
   onChangeRouteMode,
@@ -411,7 +415,21 @@ const CityMap = memo(function CityMap({
         </div>
       )}
 
-      {lastEventMessage && !pickingLocation && !activeRoute && !routeLoading && (
+      {locationError && !pickingLocation && (
+        <div className="location-error-toast" role="alert">
+          <span>{locationError}</span>
+          <button
+            type="button"
+            className="btn-ghost btn-icon"
+            onClick={onClearLocationError}
+            aria-label="Cerrar aviso"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {lastEventMessage && !pickingLocation && !activeRoute && !routeLoading && !locationError && (
         <div className="realtime-toast" role="status">
           <span className="live-dot" />
           <span>{lastEventMessage}</span>
@@ -483,8 +501,8 @@ const CityMap = memo(function CityMap({
         </button>
         <button
           type="button"
-          className={`mobile-fab-btn ${userLocation ? 'is-active' : ''}`}
-          onClick={onToggleNearMe}
+          className={`mobile-fab-btn ${userLocation ? 'is-active' : ''} ${locating ? 'is-locating' : ''}`}
+          onClick={onCenterOnMe}
           disabled={locating}
           title="Centrar en mi ubicación"
           aria-label="Centrar en mi ubicación"
@@ -584,6 +602,7 @@ const CityMap = memo(function CityMap({
         <MapViewportController
           selectedShop={selectedShop}
           userLocation={userLocation}
+          locateTick={locateTick}
           targetZone={targetZone}
           activeRoute={activeRoute}
         />
@@ -629,11 +648,32 @@ const CityMap = memo(function CityMap({
         )}
 
         {userLocation && (
-          <Marker position={[userLocation.lat, userLocation.lng]} icon={userLocationIcon}>
-            <Popup>
-              <strong>Tu ubicación actual</strong>
-            </Popup>
-          </Marker>
+          <>
+            {userLocation.accuracy > 0 && userLocation.accuracy < 2500 && (
+              <Circle
+                center={[userLocation.lat, userLocation.lng]}
+                radius={userLocation.accuracy}
+                pathOptions={{
+                  color: '#2563eb',
+                  weight: 1,
+                  opacity: 0.35,
+                  fillColor: '#3b82f6',
+                  fillOpacity: 0.12
+                }}
+              />
+            )}
+            <Marker position={[userLocation.lat, userLocation.lng]} icon={userLocationIcon}>
+              <Popup>
+                <strong>Tu ubicación actual</strong>
+                {userLocation.accuracy > 0 && (
+                  <>
+                    <br />
+                    <span style={{ color: '#64748b' }}>Precisión aprox. ±{userLocation.accuracy} m</span>
+                  </>
+                )}
+              </Popup>
+            </Marker>
+          </>
         )}
 
         <ClusteredMarkers

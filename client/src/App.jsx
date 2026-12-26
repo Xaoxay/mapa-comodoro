@@ -5,8 +5,8 @@ import {
   BARRIO_CENTERS,
   getCategoryLabel,
   getDistanceKm,
-  isPromoActive,
-  matchesSmartSearch
+  getSmartSearchScore,
+  isPromoActive
 } from './constants/comodoro';
 import { fetchStreetRoute } from './services/routing';
 import AuthGateModal from './components/AuthGateModal';
@@ -47,6 +47,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [userLocation, setUserLocation] = useState(null);
+  const [locateTick, setLocateTick] = useState(0);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
   const [activeRoute, setActiveRoute] = useState(null);
@@ -128,28 +129,40 @@ export default function App() {
     if (activeTab === 'mine' && user) base = myShops;
     else if (activeTab === 'favorites' && user) base = favoriteShops;
 
+    const hasQuery = Boolean(searchQuery.trim());
     const matched = base
-      .filter((shop) => {
-        if (categoryFilter !== 'all' && shop.category !== categoryFilter) return false;
+      .map((shop) => {
+        if (categoryFilter !== 'all' && shop.category !== categoryFilter) return null;
         if (barrioFilter !== 'all' && shop.barrio.toLowerCase() !== barrioFilter.toLowerCase()) {
-          return false;
+          return null;
         }
-        if (onlyOpen && !shop.isOpen) return false;
-        if (onlyPromos && !isPromoActive(shop)) return false;
-        if (onlyDelivery && !shop.hasDelivery && shop.businessType !== 'delivery') return false;
-        if (onlyMercadoPago && !shop.acceptsMercadoPago) return false;
-        if (searchQuery.trim() && !matchesSmartSearch(shop, searchQuery)) return false;
-        return true;
-      })
-      .map((shop) => ({
-        ...shop,
-        _distanceKm: shouldRankByProximity
-          ? getDistanceKm(referencePoint.lat, referencePoint.lng, shop.lat, shop.lng)
-          : undefined
-      }));
+        if (onlyOpen && !shop.isOpen) return null;
+        if (onlyPromos && !isPromoActive(shop)) return null;
+        if (onlyDelivery && !shop.hasDelivery && shop.businessType !== 'delivery') return null;
+        if (onlyMercadoPago && !shop.acceptsMercadoPago) return null;
 
-    if (shouldRankByProximity) {
-      matched.sort((a, b) => (a._distanceKm ?? Infinity) - (b._distanceKm ?? Infinity));
+        const searchScore = hasQuery ? getSmartSearchScore(shop, searchQuery) : 2;
+        if (searchScore === 0) return null;
+
+        return {
+          ...shop,
+          _searchScore: searchScore,
+          _distanceKm: shouldRankByProximity
+            ? getDistanceKm(referencePoint.lat, referencePoint.lng, shop.lat, shop.lng)
+            : undefined
+        };
+      })
+      .filter(Boolean);
+
+    // If there are direct matches (tier 2, e.g. real heladerías for "heladria"), show those first;
+    // within the same relevance tier, sort by closest distance!
+    if (hasQuery || shouldRankByProximity) {
+      matched.sort((a, b) => {
+        if (hasQuery && b._searchScore !== a._searchScore) {
+          return b._searchScore - a._searchScore;
+        }
+        return (a._distanceKm ?? Infinity) - (b._distanceKm ?? Infinity);
+      });
     }
     return matched;
   }, [
@@ -252,32 +265,88 @@ export default function App() {
     setActiveRoute(null);
   }, []);
 
-  function handleToggleNearMe() {
+  function requestCurrentPosition({ highAccuracy = true, timeout = 10000, maximumAge = 30000 } = {}) {
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: highAccuracy,
+        timeout,
+        maximumAge
+      });
+    });
+  }
+
+  async function locateUser({ allowToggleOff = false } = {}) {
     setLocationError('');
-    if (userLocation) {
+
+    if (allowToggleOff && userLocation) {
       setUserLocation(null);
       return;
     }
+
     if (!navigator.geolocation) {
       setLocationError('Tu navegador no soporta geolocalización.');
       return;
     }
+
+    if (
+      window.location.protocol !== 'https:' &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1'
+    ) {
+      setLocationError('La ubicación GPS requiere abrir la app con HTTPS.');
+      return;
+    }
+
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserLocation({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude
+    try {
+      let pos;
+      try {
+        // Stage 1: Accurate GPS fix
+        pos = await requestCurrentPosition({
+          highAccuracy: true,
+          timeout: 8000,
+          maximumAge: 30000
         });
-        setLocating(false);
-      },
-      () => {
-        setLocationError('No pudimos acceder a tu ubicación. Habilitá el permiso en tu navegador.');
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+      } catch (firstErr) {
+        if (firstErr?.code === 1) {
+          // PERMISSION_DENIED — do not retry
+          throw firstErr;
+        }
+        // Stage 2: Fast Wi-Fi / cell-tower fallback for indoors
+        pos = await requestCurrentPosition({
+          highAccuracy: false,
+          timeout: 12000,
+          maximumAge: 60000
+        });
+      }
+
+      const nextLoc = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: Math.round(pos.coords.accuracy || 0)
+      };
+      setUserLocation(nextLoc);
+      setLocateTick((t) => t + 1);
+    } catch (err) {
+      if (err?.code === 1) {
+        setLocationError('Permiso de ubicación denegado. Habilitalo en el candado del navegador.');
+      } else if (err?.code === 2) {
+        setLocationError('No se pudo detectar señal GPS. Activá la ubicación del dispositivo.');
+      } else {
+        setLocationError('Tardó demasiado en obtener tu ubicación. Probá nuevamente.');
+      }
+    } finally {
+      setLocating(false);
+    }
   }
+
+  const handleToggleNearMe = useCallback(() => {
+    locateUser({ allowToggleOff: true });
+  }, [userLocation]);
+
+  const handleCenterOnMe = useCallback(() => {
+    locateUser({ allowToggleOff: false });
+  }, [userLocation]);
 
   async function handleToggleFavorite(shopId) {
     if (!user) {
@@ -366,8 +435,11 @@ export default function App() {
         shops={filteredShops}
         selectedShop={selectedShop}
         userLocation={userLocation}
+        locateTick={locateTick}
         locating={locating}
-        onToggleNearMe={handleToggleNearMe}
+        locationError={locationError}
+        onClearLocationError={() => setLocationError('')}
+        onCenterOnMe={handleCenterOnMe}
         activeRoute={activeRoute}
         routeLoading={routeLoading}
         onChangeRouteMode={handleChangeRouteMode}
