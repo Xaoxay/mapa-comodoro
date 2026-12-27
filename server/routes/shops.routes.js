@@ -12,6 +12,7 @@ const ALLOWED_CATEGORIES = new Set([
   'tecnologia',
   'hogar',
   'salud',
+  'deportes',
   'otros'
 ]);
 

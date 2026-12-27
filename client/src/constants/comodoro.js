@@ -61,6 +61,14 @@ export const CATEGORIES = [
       '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>'
   },
   {
+    id: 'deportes',
+    label: 'Deportes',
+    color: '#0284c7',
+    softBg: '#e0f2fe',
+    pinSvg:
+      '<circle cx="12" cy="12" r="9"/><path d="M12 3a14.5 14.5 0 0 0 0 18"/><path d="M12 3a14.5 14.5 0 0 1 0 18"/><path d="M3 12h18"/>'
+  },
+  {
     id: 'otros',
     label: 'Otros',
     color: '#475569',
@@ -290,6 +298,32 @@ const CATEGORY_SYNONYMS = {
     'inmobiliaria',
     'cerrajeria',
     'bicicleta'
+  ],
+  deportes: [
+    'deporte',
+    'deportes',
+    'gimnasio',
+    'gym',
+    'cancha',
+    'futbol',
+    'padel',
+    'tenis',
+    'basquet',
+    'natacion',
+    'pileta',
+    'kayak',
+    'surf',
+    'kitesurf',
+    'windsurf',
+    'sup',
+    'nautica',
+    'mar',
+    'playa',
+    'running',
+    'estadio',
+    'club',
+    'bici',
+    'ciclismo'
   ]
 };
 
@@ -333,7 +367,13 @@ const SPECIFIC_ALIASES = {
   cervez: ['cerveza', 'cerveceria', 'bar', 'pub', 'antares'],
   celul: ['celular', 'celulares', 'telefono', 'reparacion', 'tecnologia'],
   super: ['supermercado', 'mercado', 'almacen', 'carrefour', 'anonima', 'cooperativa'],
-  librer: ['libreria', 'libros', 'papeleria', 'fotocopias']
+  librer: ['libreria', 'libros', 'papeleria', 'fotocopias'],
+  deport: ['deporte', 'deportes', 'gimnasio', 'cancha', 'club', 'estadio', 'nautico', 'kayak', 'kitesurf'],
+  gimnas: ['gimnasio', 'gym', 'fitness', 'entrenamiento', 'crossfit'],
+  canch: ['cancha', 'futbol', 'padel', 'tenis', 'estadio', 'club'],
+  kayak: ['kayak', 'sup', 'nautico', 'mar', 'playa', 'kitesurf', 'windsurf', 'remo'],
+  surf: ['surf', 'kitesurf', 'windsurf', 'playa', 'nautico', 'mar'],
+  pilet: ['pileta', 'natatorio', 'natacion', 'aguas abiertas']
 };
 
 function expandQueryToken(token) {
@@ -400,3 +440,103 @@ export function getSmartSearchScore(shop, rawQuery) {
 export function matchesSmartSearch(shop, rawQuery) {
   return getSmartSearchScore(shop, rawQuery) > 0;
 }
+
+// Zonas de deportes náuticos en el mar (Golfo San Jorge - Comodoro Rivadavia & Rada Tilly)
+// Cada polígono marca el área deportiva en el agua y outerLimitLine marca el límite seguro mar adentro
+export const SEA_SPORTS_ZONES = [
+  {
+    id: 'sea-costanera-centro',
+    name: 'Zona Náutica Costanera / Club Espora',
+    barrio: 'Centro',
+    sports: 'Kayak, SUP, Remo y Natación en aguas abiertas',
+    maxDistanceLabel: 'Hasta 350 m de la costa',
+    safetyNote:
+      'No superar la línea roja punteada. Usar chaleco salvavidas y evitar ingresar con viento oeste (terral) fuerte. Emergencias náuticas: Prefectura 106.',
+    polygon: [
+      [-45.8592, -67.4735],
+      [-45.8648, -67.4750],
+      [-45.8648, -67.4698],
+      [-45.8592, -67.4682]
+    ],
+    outerLimitLine: [
+      [-45.8592, -67.4682],
+      [-45.8648, -67.4698]
+    ]
+  },
+  {
+    id: 'sea-km3-ypf',
+    name: 'Zona Náutica Playa Km 3 / Club YPF',
+    barrio: 'Km 3',
+    sports: 'Kitesurf, Windsurf, Kayak, Vela ligera y Natación',
+    maxDistanceLabel: 'Hasta 400 m de la costa',
+    safetyNote:
+      'Respetar el límite exterior marcado en rojo. Atención a ráfagas del oeste que alejan mar adentro. Prefectura Naval: 106.',
+    polygon: [
+      [-45.8358, -67.4600],
+      [-45.8442, -67.4618],
+      [-45.8442, -67.4560],
+      [-45.8358, -67.4542]
+    ],
+    outerLimitLine: [
+      [-45.8358, -67.4542],
+      [-45.8442, -67.4560]
+    ]
+  },
+  {
+    id: 'sea-km4-km5',
+    name: 'Zona Náutica Costa Km 4 / Km 5',
+    barrio: 'Km 5',
+    sports: 'Kayak costero, SUP y Natación en aguas abiertas',
+    maxDistanceLabel: 'Hasta 300 m de la costa',
+    safetyNote:
+      'Mantenerse dentro de la franja costera segura (máx. 300 m). Llevar boya de natación o chaleco visible.',
+    polygon: [
+      [-45.8178, -67.4548],
+      [-45.8265, -67.4570],
+      [-45.8265, -67.4525],
+      [-45.8178, -67.4504]
+    ],
+    outerLimitLine: [
+      [-45.8178, -67.4504],
+      [-45.8265, -67.4525]
+    ]
+  },
+  {
+    id: 'sea-caleta-cordova',
+    name: 'Zona Náutica Caleta Córdova',
+    barrio: 'Caleta Córdova',
+    sports: 'Kayak costero y Buceo recreativo',
+    maxDistanceLabel: 'Hasta 350 m (fuera del canal portuario)',
+    safetyNote:
+      'No cruzar ni ingresar al canal de navegación de barcos pesqueros del puerto. Límite seguro marcado en rojo.',
+    polygon: [
+      [-45.7475, -67.3670],
+      [-45.7545, -67.3690],
+      [-45.7545, -67.3638],
+      [-45.7475, -67.3618]
+    ],
+    outerLimitLine: [
+      [-45.7475, -67.3618],
+      [-45.7545, -67.3638]
+    ]
+  },
+  {
+    id: 'sea-rada-tilly',
+    name: 'Zona Náutica Playa Rada Tilly',
+    barrio: 'Rada Tilly',
+    sports: 'Kitesurf, Windsurf, Surf, SUP, Kayak y Natación',
+    maxDistanceLabel: 'Hasta 500 m de la costa',
+    safetyNote:
+      'Respetar sectores de bañistas en verano y no superar la línea roja de límite exterior (500 m). Chaleco obligatorio. Emergencias: 106.',
+    polygon: [
+      [-45.9185, -67.5472],
+      [-45.9365, -67.5490],
+      [-45.9365, -67.5418],
+      [-45.9185, -67.5400]
+    ],
+    outerLimitLine: [
+      [-45.9185, -67.5400],
+      [-45.9365, -67.5418]
+    ]
+  }
+];

@@ -4,6 +4,7 @@ import {
   Circle,
   MapContainer,
   Marker,
+  Polygon,
   Polyline,
   Popup,
   TileLayer,
@@ -22,12 +23,14 @@ import {
   Moon,
   Navigation,
   Satellite,
+  Waves,
   X
 } from 'lucide-react';
 import {
   COMODORO_CENTER,
   COMODORO_DEFAULT_ZOOM,
   COMODORO_ZONES,
+  SEA_SPORTS_ZONES,
   formatDistance,
   getCategoryMeta,
   isPromoActive
@@ -389,6 +392,7 @@ const CityMap = memo(function CityMap({
   lastEventMessage
 }) {
   const [mapStyle, setMapStyle] = useState('streets');
+  const [showSeaZones, setShowSeaZones] = useState(true);
   const [activeZoneId, setActiveZoneId] = useState('all');
   const [targetZone, setTargetZone] = useState(null);
 
@@ -492,6 +496,15 @@ const CityMap = memo(function CityMap({
       <div className="mobile-map-fabs" aria-label="Acciones rápidas del mapa">
         <button
           type="button"
+          className={`mobile-fab-btn ${showSeaZones ? 'is-sea-active' : ''}`}
+          onClick={() => setShowSeaZones((v) => !v)}
+          title={showSeaZones ? 'Ocultar zonas náuticas del mar' : 'Mostrar zonas náuticas del mar'}
+          aria-label="Mostrar u ocultar zonas náuticas del mar"
+        >
+          <Waves size={19} />
+        </button>
+        <button
+          type="button"
           className="mobile-fab-btn"
           onClick={cycleMapStyle}
           title="Cambiar vista del mapa (Calles / Satélite / Nocturno)"
@@ -539,6 +552,15 @@ const CityMap = memo(function CityMap({
           >
             <Moon size={14} />
             Nocturno
+          </button>
+          <button
+            type="button"
+            className={showSeaZones ? 'is-sea-active' : ''}
+            onClick={() => setShowSeaZones((v) => !v)}
+            title="Mostrar zonas de deportes en el mar y límite seguro"
+          >
+            <Waves size={14} />
+            Mar / Náutica
           </button>
         </div>
 
@@ -610,6 +632,52 @@ const CityMap = memo(function CityMap({
           pickingLocation={pickingLocation}
           onPickCoordinates={onPickCoordinates}
         />
+
+        {showSeaZones &&
+          SEA_SPORTS_ZONES.map((zone) => (
+            <React.Fragment key={zone.id}>
+              <Polygon
+                positions={zone.polygon}
+                pathOptions={{
+                  color: '#0284c7',
+                  weight: 1.5,
+                  opacity: 0.75,
+                  fillColor: '#0ea5e9',
+                  fillOpacity: 0.24
+                }}
+              >
+                <Popup>
+                  <div className="sea-zone-popup">
+                    <strong>{zone.name}</strong>
+                    <div className="sea-zone-limit-pill">
+                      Límite seguro: {zone.maxDistanceLabel}
+                    </div>
+                    <div>
+                      <strong>Deportes:</strong> {zone.sports}
+                    </div>
+                    <div className="sea-zone-safety">{zone.safetyNote}</div>
+                  </div>
+                </Popup>
+              </Polygon>
+              <Polyline
+                positions={zone.outerLimitLine}
+                pathOptions={{
+                  color: '#dc2626',
+                  weight: 3,
+                  opacity: 0.9,
+                  dashArray: '8 7'
+                }}
+              >
+                <Popup>
+                  <div className="sea-zone-popup">
+                    <strong>Límite máximo mar adentro</strong>
+                    <div className="sea-zone-limit-pill">{zone.maxDistanceLabel}</div>
+                    <div className="sea-zone-safety">{zone.safetyNote}</div>
+                  </div>
+                </Popup>
+              </Polyline>
+            </React.Fragment>
+          ))}
 
         {activeRoute?.positions?.length >= 2 && (
           <>
