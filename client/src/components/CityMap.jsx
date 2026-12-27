@@ -135,7 +135,15 @@ const userLocationIcon = L.divIcon({
   iconAnchor: [10, 10]
 });
 
-function MapViewportController({ selectedShop, userLocation, locateTick, targetZone, activeRoute }) {
+function MapViewportController({
+  shops,
+  selectedShop,
+  userLocation,
+  locateTick,
+  targetZone,
+  activeRoute,
+  filterFocusTick
+}) {
   const map = useMap();
   const resizeTimerRef = useRef(null);
 
@@ -153,6 +161,28 @@ function MapViewportController({ selectedShop, userLocation, locateTick, targetZ
       observer.disconnect();
     };
   }, [map]);
+
+  useEffect(() => {
+    if (filterFocusTick > 0 && shops.length > 0 && !activeRoute) {
+      const coords = shops
+        .filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+        .map((s) => [s.lat, s.lng]);
+      if (coords.length === 1) {
+        map.setView(coords[0], 15, { animate: true, duration: 0.35 });
+      } else if (coords.length > 1) {
+        const bounds = L.latLngBounds(coords);
+        if (bounds.isValid()) {
+          const isMobile = window.innerWidth <= 860;
+          map.fitBounds(bounds, {
+            paddingTopLeft: isMobile ? [24, 70] : [400, 48],
+            paddingBottomRight: isMobile ? [24, 180] : [48, 110],
+            maxZoom: 14,
+            animate: true
+          });
+        }
+      }
+    }
+  }, [filterFocusTick, map]);
 
   useEffect(() => {
     if (activeRoute?.positions?.length >= 2) {
@@ -373,6 +403,8 @@ function MapClickHandler({ pickingLocation, onPickCoordinates }) {
 const CityMap = memo(function CityMap({
   shops,
   selectedShop,
+  categoryFilter,
+  filterFocusTick,
   userLocation,
   locateTick,
   locating,
@@ -393,6 +425,12 @@ const CityMap = memo(function CityMap({
   const [showSeaZones, setShowSeaZones] = useState(true);
   const [activeZoneId, setActiveZoneId] = useState('all');
   const [targetZone, setTargetZone] = useState(null);
+
+  useEffect(() => {
+    if (categoryFilter === 'deportes') {
+      setShowSeaZones(true);
+    }
+  }, [categoryFilter]);
 
   function handleSelectZone(zone) {
     setActiveZoneId(zone.id);
@@ -626,11 +664,13 @@ const CityMap = memo(function CityMap({
         )}
 
         <MapViewportController
+          shops={shops}
           selectedShop={selectedShop}
           userLocation={userLocation}
           locateTick={locateTick}
           targetZone={targetZone}
           activeRoute={activeRoute}
+          filterFocusTick={filterFocusTick}
         />
         <MapClickHandler
           pickingLocation={pickingLocation}

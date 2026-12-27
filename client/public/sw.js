@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mapa-comodoro-v1';
+const CACHE_NAME = 'mapa-comodoro-v2';
 const APP_SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +27,8 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/uploads/') ||
-    url.pathname.startsWith('/ws')
+    url.pathname.startsWith('/ws') ||
+    url.pathname.includes('/data/')
   ) {
     return;
   }

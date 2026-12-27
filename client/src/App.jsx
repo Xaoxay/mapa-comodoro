@@ -54,6 +54,7 @@ export default function App() {
   const [routeLoading, setRouteLoading] = useState(false);
 
   const [selectedShopId, setSelectedShopId] = useState(() => initialParams.get('shop') || null);
+  const [filterFocusTick, setFilterFocusTick] = useState(0);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showShopForm, setShowShopForm] = useState(false);
   const [editingShop, setEditingShop] = useState(null);
@@ -394,6 +395,24 @@ export default function App() {
     setPickingLocation(true);
   }
 
+  const handleCategoryChange = useCallback(
+    (nextCategory) => {
+      setCategoryFilter(nextCategory);
+      setActiveRoute(null);
+      if (nextCategory !== 'all' && selectedShop && selectedShop.category !== nextCategory) {
+        setSelectedShopId(null);
+      }
+      setFilterFocusTick((t) => t + 1);
+    },
+    [selectedShop]
+  );
+
+  const handleBarrioChange = useCallback((nextBarrio) => {
+    setBarrioFilter(nextBarrio);
+    setActiveRoute(null);
+    setFilterFocusTick((t) => t + 1);
+  }, []);
+
   const handleSelectShop = useCallback((shop) => {
     setSelectedShopId(shop.id);
   }, []);
@@ -434,6 +453,8 @@ export default function App() {
       <CityMap
         shops={filteredShops}
         selectedShop={selectedShop}
+        categoryFilter={categoryFilter}
+        filterFocusTick={filterFocusTick}
         userLocation={userLocation}
         locateTick={locateTick}
         locating={locating}
@@ -462,9 +483,9 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         categoryFilter={categoryFilter}
-        onCategoryChange={setCategoryFilter}
+        onCategoryChange={handleCategoryChange}
         barrioFilter={barrioFilter}
-        onBarrioChange={setBarrioFilter}
+        onBarrioChange={handleBarrioChange}
         onlyOpen={onlyOpen}
         onOnlyOpenChange={setOnlyOpen}
         onlyPromos={onlyPromos}
