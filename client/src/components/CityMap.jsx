@@ -36,10 +36,10 @@ import {
   isPromoActive
 } from '../constants/comodoro';
 
-const CLUSTER_RADIUS_PX = 54;
+const CLUSTER_CELL_PX = 60;
 const LABEL_MIN_ZOOM = 16;
 
-// Icon caches prevent Leaflet from destroying/recreating marker DOM nodes on every render
+// Icon caches prevent Leaflet from destroying/recreating marker DOM nodes
 const pinIconCache = new Map();
 const clusterIconCache = new Map();
 
@@ -99,7 +99,6 @@ function getCategoryPinIcon(shop, isSelected, showLabel) {
     popupAnchor: [0, -40]
   });
 
-  // Cap cache size to avoid unbounded memory growth
   if (pinIconCache.size > 600) pinIconCache.clear();
   pinIconCache.set(cacheKey, icon);
   return icon;
@@ -110,7 +109,7 @@ function getClusterIcon(count, hasPromo) {
   const cached = clusterIconCache.get(cacheKey);
   if (cached) return cached;
 
-  const size = count >= 40 ? 48 : count >= 15 ? 42 : 36;
+  const size = count >= 40 ? 46 : count >= 15 ? 40 : 34;
   const promoDot = hasPromo ? '<span class="cluster-promo-dot">%</span>' : '';
   const icon = L.divIcon({
     className: 'custom-cluster-pin',
@@ -146,7 +145,7 @@ function MapViewportController({ selectedShop, userLocation, locateTick, targetZ
       if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
       resizeTimerRef.current = setTimeout(() => {
         map.invalidateSize({ animate: false });
-      }, 120);
+      }, 140);
     });
     observer.observe(container);
     return () => {
@@ -170,22 +169,22 @@ function MapViewportController({ selectedShop, userLocation, locateTick, targetZ
       return;
     }
     if (selectedShop && Number.isFinite(selectedShop.lat) && Number.isFinite(selectedShop.lng)) {
-      map.flyTo([selectedShop.lat, selectedShop.lng], Math.max(map.getZoom(), 16), {
-        duration: 0.45,
-        easeLinearity: 0.35
+      map.setView([selectedShop.lat, selectedShop.lng], Math.max(map.getZoom(), 16), {
+        animate: true,
+        duration: 0.35
       });
     }
   }, [selectedShop?.id, activeRoute, map]);
 
   useEffect(() => {
     if (userLocation && locateTick > 0) {
-      map.flyTo([userLocation.lat, userLocation.lng], 15, { duration: 0.5 });
+      map.setView([userLocation.lat, userLocation.lng], 15, { animate: true, duration: 0.35 });
     }
   }, [locateTick, map]);
 
   useEffect(() => {
     if (targetZone) {
-      map.flyTo(targetZone.center, targetZone.zoom, { duration: 0.5 });
+      map.setView(targetZone.center, targetZone.zoom, { animate: true, duration: 0.35 });
     }
   }, [targetZone, map]);
 
@@ -199,17 +198,41 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
   onSelectShop
 }) {
   const map = useMap();
-  const [zoom, setZoom] = useState(() => map.getZoom());
+  const [viewport, setViewport] = useState(() => ({
+    zoom: Math.round(map.getZoom()),
+    bounds: map.getBounds().pad(0.25)
+  }));
+  const moveTimerRef = useRef(null);
 
-  // Only recalculate clusters when zoom changes (NEVER on pan!) -> zero stutter & zero jumping clusters
+  // Debounced viewport updates for culling + instant zoom updates
   useMapEvents({
     zoomend() {
-      const nextZoom = map.getZoom();
-      setZoom((prev) => (prev === nextZoom ? prev : nextZoom));
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+      setViewport({
+        zoom: Math.round(map.getZoom()),
+        bounds: map.getBounds().pad(0.25)
+      });
+    },
+    moveend() {
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+      moveTimerRef.current = setTimeout(() => {
+        setViewport((prev) => ({
+          zoom: prev.zoom,
+          bounds: map.getBounds().pad(0.25)
+        }));
+      }, 90);
     }
   });
 
-  const clusters = useMemo(() => {
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current) clearTimeout(moveTimerRef.current);
+    };
+  }, []);
+
+  // Step 1: O(N) pan-invariant spatial grid clustering (recomputes ONLY when zoom or shops change)
+  const allClustersAtZoom = useMemo(() => {
+    const zoom = viewport.zoom;
     if (zoom >= LABEL_MIN_ZOOM || pickingLocation) {
       return shops.map((shop) => ({
         type: 'single',
@@ -220,12 +243,11 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
       }));
     }
 
-    // Use world-projected pixel coordinates at the current zoom (pan-invariant!)
     const result = [];
-    const grouped = [];
-    const radiusSq = CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX;
+    const cells = new Map();
 
-    for (const shop of shops) {
+    for (let i = 0; i < shops.length; i += 1) {
+      const shop = shops[i];
       if (!Number.isFinite(shop.lat) || !Number.isFinite(shop.lng)) continue;
 
       if (selectedShopId && shop.id === selectedShopId) {
@@ -240,38 +262,24 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
       }
 
       const pt = map.project([shop.lat, shop.lng], zoom);
-      let targetCluster = null;
-
-      for (let i = 0; i < grouped.length; i += 1) {
-        const c = grouped[i];
-        const dx = pt.x - c.x;
-        const dy = pt.y - c.y;
-        if (dx * dx + dy * dy <= radiusSq) {
-          targetCluster = c;
-          break;
-        }
-      }
-
-      if (targetCluster) {
-        targetCluster.items.push(shop);
-        const n = targetCluster.items.length;
-        targetCluster.lat = (targetCluster.lat * (n - 1) + shop.lat) / n;
-        targetCluster.lng = (targetCluster.lng * (n - 1) + shop.lng) / n;
+      const cx = Math.floor(pt.x / CLUSTER_CELL_PX);
+      const cy = Math.floor(pt.y / CLUSTER_CELL_PX);
+      const key = `${cx}:${cy}`;
+      let cell = cells.get(key);
+      if (!cell) {
+        cell = { latSum: shop.lat, lngSum: shop.lng, items: [shop], hasPromo: isPromoActive(shop) };
+        cells.set(key, cell);
       } else {
-        grouped.push({
-          x: pt.x,
-          y: pt.y,
-          lat: shop.lat,
-          lng: shop.lng,
-          items: [shop]
-        });
+        cell.latSum += shop.lat;
+        cell.lngSum += shop.lng;
+        cell.items.push(shop);
+        if (!cell.hasPromo && isPromoActive(shop)) cell.hasPromo = true;
       }
     }
 
-    for (let i = 0; i < grouped.length; i += 1) {
-      const c = grouped[i];
-      if (c.items.length === 1) {
-        const s = c.items[0];
+    cells.forEach((cell, key) => {
+      if (cell.items.length === 1) {
+        const s = cell.items[0];
         result.push({
           type: 'single',
           id: s.id,
@@ -282,23 +290,32 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
       } else {
         result.push({
           type: 'cluster',
-          id: `cluster-${zoom}-${c.items[0].id}-${c.items.length}`,
-          lat: c.lat,
-          lng: c.lng,
-          items: c.items,
-          hasPromo: c.items.some((s) => isPromoActive(s))
+          id: `c-${zoom}-${key}-${cell.items.length}`,
+          lat: cell.latSum / cell.items.length,
+          lng: cell.lngSum / cell.items.length,
+          items: cell.items,
+          hasPromo: cell.hasPromo
         });
       }
-    }
+    });
 
     return result;
-  }, [shops, selectedShopId, pickingLocation, zoom, map]);
+  }, [shops, selectedShopId, pickingLocation, viewport.zoom, map]);
 
-  const showLabels = zoom >= LABEL_MIN_ZOOM;
+  // Step 2: Strict viewport culling so only visible markers mount in the DOM!
+  const visibleItems = useMemo(() => {
+    const b = viewport.bounds;
+    if (!b) return allClustersAtZoom;
+    return allClustersAtZoom.filter(
+      (item) => (selectedShopId && item.id === selectedShopId) || b.contains([item.lat, item.lng])
+    );
+  }, [allClustersAtZoom, viewport.bounds, selectedShopId]);
+
+  const showLabels = viewport.zoom >= LABEL_MIN_ZOOM;
 
   return (
     <>
-      {clusters.map((item) => {
+      {visibleItems.map((item) => {
         if (item.type === 'cluster') {
           return (
             <Marker
@@ -309,9 +326,11 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
                 click: () => {
                   const bounds = L.latLngBounds(item.items.map((s) => [s.lat, s.lng]));
                   if (bounds.isValid()) {
-                    map.flyToBounds(bounds.pad(0.25), { maxZoom: 16, duration: 0.45 });
+                    map.fitBounds(bounds.pad(0.25), { maxZoom: 16, animate: true });
                   } else {
-                    map.flyTo([item.lat, item.lng], Math.min(zoom + 2, 16), { duration: 0.45 });
+                    map.setView([item.lat, item.lng], Math.min(viewport.zoom + 2, 16), {
+                      animate: true
+                    });
                   }
                 }
               }}
@@ -320,7 +339,6 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
         }
 
         const shop = item.shop;
-        const meta = getCategoryMeta(shop.category);
         return (
           <Marker
             key={shop.id}
@@ -331,27 +349,7 @@ const ClusteredMarkers = memo(function ClusteredMarkers({
                 if (!pickingLocation) onSelectShop(shop);
               }
             }}
-          >
-            <Popup>
-              <strong>{shop.name}</strong>
-              <br />
-              <span>
-                {meta.label} · {shop.isOpen ? 'Abierto' : 'Cerrado'}
-              </span>
-              {isPromoActive(shop) && (
-                <>
-                  <br />
-                  <strong style={{ color: '#b45309' }}>Promo: {shop.promoText}</strong>
-                </>
-              )}
-              {(shop.address || shop.barrio) && (
-                <>
-                  <br />
-                  <span style={{ color: '#64748b' }}>{shop.address || shop.barrio}</span>
-                </>
-              )}
-            </Popup>
-          </Marker>
+          />
         );
       })}
     </>
@@ -587,10 +585,13 @@ const CityMap = memo(function CityMap({
         zoomControl={false}
         scrollWheelZoom
         preferCanvas
+        fadeAnimation={false}
+        zoomAnimation
+        markerZoomAnimation
         inertia
         inertiaDeceleration={2800}
-        wheelDebounceTime={40}
-        wheelPxPerZoomLevel={90}
+        wheelDebounceTime={60}
+        wheelPxPerZoomLevel={110}
         style={{ cursor: pickingLocation ? 'crosshair' : 'grab' }}
       >
         <ZoomControl position="bottomright" />
@@ -601,23 +602,26 @@ const CityMap = memo(function CityMap({
               attribution="Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
               maxZoom={18}
-              keepBuffer={4}
-              updateWhenIdle={false}
+              keepBuffer={3}
+              updateWhenZooming={false}
+              updateWhenIdle
             />
             <TileLayer
               attribution="&copy; Esri"
               url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
               maxZoom={18}
-              keepBuffer={4}
-              updateWhenIdle={false}
+              keepBuffer={3}
+              updateWhenZooming={false}
+              updateWhenIdle
             />
           </>
         ) : (
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            keepBuffer={4}
-            updateWhenIdle={false}
+            keepBuffer={3}
+            updateWhenZooming={false}
+            updateWhenIdle
           />
         )}
 

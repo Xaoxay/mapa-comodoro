@@ -226,6 +226,13 @@ textarea:focus {
   will-change: transform;
 }
 
+/* Disable marker/cluster CSS transitions during Leaflet zoom scaling for 60fps zoom */
+.leaflet-zoom-anim .map-pin-wrapper,
+.leaflet-zoom-anim .cluster-bubble,
+.leaflet-zoom-anim .map-pin-badge {
+  transition: none !important;
+}
+
 .map-style-satellite .leaflet-tile-pane {
   filter: none;
 }
